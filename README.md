@@ -18,6 +18,16 @@ They are published as reading material — each file explains the problem it sol
 | [`samples/DeltaPatch.kt`](samples/DeltaPatch.kt) | The Android side of a delta update: rebuild the new APK from the installed one plus a small patch, in bounded memory, refusing a patch built for a different build, and never leaving a half-written file. |
 | [`samples/make-delta-patch.py`](samples/make-delta-patch.py) | The build side of the same format, so the applier can be tested end to end. |
 
+## How to read them
+
+Each file stands alone. There is nothing to install and nothing to run against a live system: open a file and read it top to bottom. The comment block at the top of every file states the problem it solves, the constraints that shaped it, and the failure it is designed to survive; the code below that is the smallest version of the answer. The SQL file is the only one you can run as-is, against any local Postgres.
+
+They are meant to be read in the order listed, but they do not depend on each other. Nothing here imports the product, and nothing here needs access to it.
+
+## What this is not
+
+This is not the Wudd codebase, not a framework, and not a tutorial series. There are no tests, no CI and no build step, because the point is the design decision in each file rather than a running project. Where a real system would have many more moving parts, the parts that carry the idea are kept and the rest is left out.
+
 ## The three problems these are really about
 
 **Nothing may be lost, and nothing may run twice.** A queue row is claimed in a single statement, and every claim carries a lease. A worker that dies mid-job leaves a row whose lease expires, so the job returns to the queue instead of disappearing. Inbound messages get a claim row before any work happens, so a provider retry — or a second instance — finds the claim already taken and drops the duplicate silently.
@@ -31,6 +41,7 @@ They are published as reading material — each file explains the problem it sol
 - Every file is independent. There is no build step, no shared module and no dependency between them.
 - No API keys, tokens, production table names, internal paths or member data appear anywhere in this repository. Table and column names in the samples are generic (`jobs`, `accounts`, `bots`) and exist only to make the SQL readable.
 - `DeltaPatch.kt` and `make-delta-patch.py` share one wire format: gzip, a header of `magic + sha256(base) + sha256(target) + target size`, then `copy` and `literal` operations. The pair was round-trip tested: a 3 MB base with a 250 KB change produced a ~260 KB patch, and the applied result matched the target hash.
+- The patch builder cuts the old file by content rather than at fixed offsets. A fixed-size block diff breaks the moment a single byte is inserted near the start: everything after it shifts, nothing matches, and the patch grows to the size of the new file. Content-defined cut points stay aligned across an insertion, which is the difference between a 260 KB patch and a 3 MB one.
 
 ## License
 
